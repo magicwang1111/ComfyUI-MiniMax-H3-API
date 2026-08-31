@@ -120,6 +120,54 @@ def test_generate_node_builds_payload(monkeypatch, capsys):
     assert "[MiniMax H3] task_id=task-1" in capsys.readouterr().out
 
 
+def test_max_generate_node_builds_payload(monkeypatch):
+    fake = FakeClient()
+    monkeypatch.setattr(nodes, "_client", lambda: fake)
+    content = [{"type": "text", "text": "hello"}]
+
+    response = nodes.MiniMaxH3MaxGenerateVideo().generate(content, "768P", 5, "16:9")
+
+    assert fake.payload["model"] == "MiniMax-H3-Max"
+    assert fake.payload["resolution"] == "768P"
+    assert json.loads(response["result"][4])["model"] == "MiniMax-H3-Max"
+    assert response["ui"]["minimax_h3_cost"] == ["本次费用：暂无已配置费率，请以 MiniMax API 账单为准"]
+
+
+def test_max_generate_node_exposes_only_supported_resolution_and_duration():
+    required = nodes.MiniMaxH3MaxGenerateVideo.INPUT_TYPES()["required"]
+    assert required["resolution"] == (["480P", "768P"], {"default": "768P"})
+    assert required["duration"] == ([str(value) for value in range(5, 16)], {"default": "5"})
+
+
+@pytest.mark.parametrize(
+    ("resolution", "duration", "message"),
+    [
+        ("2K", 5, "does not support resolution 2K"),
+        ("768P", 4, "does not support duration 4 seconds"),
+    ],
+)
+def test_max_generate_node_rejects_unsupported_settings_before_request(
+    monkeypatch, resolution, duration, message
+):
+    monkeypatch.setattr(nodes, "_client", lambda: pytest.fail("API client must not be created"))
+
+    with pytest.raises(ValueError, match=message):
+        nodes.MiniMaxH3MaxGenerateVideo().generate(
+            [{"type": "text", "text": "hello"}], resolution, duration, "16:9"
+        )
+
+
+def test_max_generate_node_rejects_reference_content_before_request(monkeypatch):
+    monkeypatch.setattr(nodes, "_client", lambda: pytest.fail("API client must not be created"))
+    content = [
+        {"type": "text", "text": "hello"},
+        {"type": "image_url", "image_url": {"url": "mm_file://1"}, "role": "reference_image"},
+    ]
+
+    with pytest.raises(ValueError, match="reference images"):
+        nodes.MiniMaxH3MaxGenerateVideo().generate(content, "768P", 5, "adaptive")
+
+
 def test_generation_cost_includes_reference_video_and_extra_images():
     payload = {
         "task": {
@@ -127,7 +175,7 @@ def test_generation_cost_includes_reference_video_and_extra_images():
             "usage": {"input_seconds": 3, "output_seconds": 5, "input_image_count": 7},
         }
     }
-    assert nodes._generation_cost_summary(payload, "2K") == "本次费用：¥4.40（约 628.57 积分）"
+    assert nodes._generation_cost_summary(payload, "MiniMax-H3", "2K") == "本次费用：¥4.40（约 628.57 积分）"
 
 
 def test_regeneration_rejects_non_768p_request():
@@ -284,3 +332,7 @@ def test_duration_is_a_four_to_fifteen_second_list():
         duration = node_class.INPUT_TYPES()["required"]["duration"]
         assert duration[0] == expected
         assert duration[1]["default"] == "5"
+
+
+def test_max_generate_node_is_registered():
+    assert nodes.NODE_CLASS_MAPPINGS["MiniMax H3 Max Generate Video"] is nodes.MiniMaxH3MaxGenerateVideo

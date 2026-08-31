@@ -20,13 +20,18 @@ from .media import (
 NODE_PREFIX = "MiniMax H3"
 NODE_CATEGORY = "MiniMax H3"
 MODEL = "MiniMax-H3"
+MAX_MODEL = "MiniMax-H3-Max"
 RATIOS = ["adaptive", "21:9", "16:9", "4:3", "1:1", "3:4", "9:16"]
 RESOLUTIONS = ["768P", "2K"]
+MAX_RESOLUTIONS = ["480P", "768P"]
 DURATIONS = [str(value) for value in range(4, 16)]
+MAX_DURATIONS = [str(value) for value in range(5, 16)]
 STATUSES = ["all", "queued", "running", "succeeded", "failed", "cancelled"]
 TASK_TYPES = ["all", "generation", "h3_context_ir", "regeneration"]
 DEFAULT_VIDEO_FILENAME_PREFIX = "video/MiniMax_%year%%month%%day%_%hour%%minute%%second%"
-GENERATION_RATES_CNY_PER_SECOND = {"768P": 0.50, "2K": 0.80}
+GENERATION_RATES_CNY_PER_SECOND = {
+    MODEL: {"768P": 0.50, "2K": 0.80},
+}
 EXTRA_IMAGE_RATE_CNY = 0.20
 CREDITS_PER_CNY = 1000 / 7
 
@@ -90,15 +95,18 @@ def _create_and_wait(create_method, payload):
     return video_url, task_id, status, task_json
 
 
-def _generation_cost_summary(payload, fallback_resolution):
+def _generation_cost_summary(payload, fallback_model, fallback_resolution):
     task = payload.get("task") or {}
     usage = task.get("usage") or {}
+    model = str(task.get("model") or fallback_model)
     resolution = str(task.get("resolution") or fallback_resolution)
-    rate = GENERATION_RATES_CNY_PER_SECOND.get(resolution)
+    rate = GENERATION_RATES_CNY_PER_SECOND.get(model, {}).get(resolution)
     total_seconds = usage.get("total_seconds")
     if total_seconds is None:
         total_seconds = (usage.get("input_seconds") or 0) + (usage.get("output_seconds") or 0)
-    if rate is None or not total_seconds:
+    if rate is None:
+        return "本次费用：暂无已配置费率，请以 MiniMax API 账单为准"
+    if not total_seconds:
         return "本次费用：API 未返回可计算的用量"
 
     image_count = int(usage.get("input_image_count") or 0)
@@ -183,13 +191,17 @@ class MiniMaxH3ContentBuilder:
 
 
 class MiniMaxH3GenerateVideo:
+    MODEL = MODEL
+    RESOLUTIONS = RESOLUTIONS
+    DURATIONS = DURATIONS
+
     @classmethod
     def INPUT_TYPES(cls):
         return {
             "required": {
                 "content": ("MINIMAX_H3_CONTENT",),
-                "resolution": (RESOLUTIONS, {"default": "2K"}),
-                "duration": (DURATIONS, {"default": "5"}),
+                "resolution": (cls.RESOLUTIONS, {"default": cls.RESOLUTIONS[-1]}),
+                "duration": (cls.DURATIONS, {"default": "5"}),
                 "ratio": (RATIOS, {"default": "16:9"}),
             },
         }
@@ -200,11 +212,21 @@ class MiniMaxH3GenerateVideo:
     CATEGORY = NODE_CATEGORY
 
     def generate(self, content, resolution, duration, ratio):
+        duration = int(duration)
+        if resolution not in self.RESOLUTIONS:
+            raise ValueError(f"{self.MODEL} does not support resolution {resolution}.")
+        if str(duration) not in self.DURATIONS:
+            raise ValueError(f"{self.MODEL} does not support duration {duration} seconds.")
+        if self.MODEL == MAX_MODEL and _content_kind(content) == "reference":
+            raise ValueError(
+                "MiniMax-H3-Max only supports text-to-video and first/last-frame image-to-video; "
+                "reference images, videos, and audios require MiniMax-H3."
+            )
         payload = {
-            "model": MODEL,
+            "model": self.MODEL,
             "content": content,
             "resolution": resolution,
-            "duration": int(duration),
+            "duration": duration,
             "ratio": _normalize_ratio(content, ratio),
             "aigc_watermark": False,
         }
@@ -214,9 +236,15 @@ class MiniMaxH3GenerateVideo:
             task_id, final_payload = _submit_and_wait(client.create_video, payload)
         video_url, _, status, _, task_json = _task_fields(final_payload)
         return {
-            "ui": {"minimax_h3_cost": [_generation_cost_summary(final_payload, resolution)]},
+            "ui": {"minimax_h3_cost": [_generation_cost_summary(final_payload, self.MODEL, resolution)]},
             "result": (video_url, task_id, status, task_json, request_json),
         }
+
+
+class MiniMaxH3MaxGenerateVideo(MiniMaxH3GenerateVideo):
+    MODEL = MAX_MODEL
+    RESOLUTIONS = MAX_RESOLUTIONS
+    DURATIONS = MAX_DURATIONS
 
 
 class MiniMaxH3ContextIR:
@@ -458,6 +486,7 @@ class MiniMaxH3PreviewVideo:
 NODE_CLASS_MAPPINGS = {
     f"{NODE_PREFIX} Content Builder": MiniMaxH3ContentBuilder,
     f"{NODE_PREFIX} Generate Video": MiniMaxH3GenerateVideo,
+    f"{NODE_PREFIX} Max Generate Video": MiniMaxH3MaxGenerateVideo,
     f"{NODE_PREFIX} Context IR": MiniMaxH3ContextIR,
     f"{NODE_PREFIX} Regenerate 2K": MiniMaxH3Regenerate2K,
     f"{NODE_PREFIX} Query Task": MiniMaxH3QueryTask,

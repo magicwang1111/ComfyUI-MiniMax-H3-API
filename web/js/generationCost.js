@@ -1,6 +1,11 @@
 import { app } from "../../../scripts/app.js";
 import { ComfyWidgets } from "../../../scripts/widgets.js";
 
+const GENERATION_NODE_NAMES = new Set([
+    "MiniMax H3 Generate Video",
+    "MiniMax H3 Max Generate Video",
+]);
+
 function getOrCreateCostWidget(node) {
     let widget = node.widgets?.find((item) => item.name === "minimax_h3_cost");
     if (widget) {
@@ -25,7 +30,7 @@ function getOrCreateCostWidget(node) {
 app.registerExtension({
     name: "MiniMaxH3GenerationCost",
     async beforeRegisterNodeDef(nodeType, nodeData) {
-        if (nodeData.name !== "MiniMax H3 Generate Video") {
+        if (!GENERATION_NODE_NAMES.has(nodeData.name)) {
             return;
         }
 
