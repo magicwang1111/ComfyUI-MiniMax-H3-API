@@ -1,6 +1,6 @@
 # ComfyUI MiniMax H3 API
 
-ComfyUI nodes for the MiniMax H3 Video V2 API. The plugin supports MiniMax H3 and MiniMax H3 Max generation, text-to-video, first/last-frame video, multimodal reference video, H3-Context-IR, 768P-to-2K regeneration, task management, download, and preview.
+ComfyUI nodes for the MiniMax H3 Video V2 API. The plugin supports MiniMax H3, MiniMax H3 Max, and MiniMax H3 Fast generation, text-to-video, first/last-frame video, multimodal reference video, H3-Context-IR, 768P-to-2K regeneration, task management, download, and preview.
 
 ## Configuration
 
@@ -23,6 +23,7 @@ Copy `local.example.json` to `local.json` and add your MiniMax API key:
 - **MiniMax H3 Content Builder** builds and validates the multimodal `content` array.
 - **MiniMax H3 Generate Video** creates a video task and automatically polls until completion.
 - **MiniMax H3 Max Generate Video** uses the high-speed Max model for text-to-video and first/last-frame image-to-video at `480P` or `768P` for 5–15 seconds.
+- **MiniMax H3 Fast Generate Video** uses the versatile Fast model at `480P` for 4–15 seconds. It supports text-to-video, first/last-frame image-to-video, and multimodal reference generation; the required `style1` subtype is applied automatically.
 - **MiniMax H3 Context IR** creates an asynchronous prompt-enhancement task and returns reusable enhanced content.
 - **MiniMax H3 Regenerate 2K** reuses an exact 768P generation request and adds the source video.
 - **MiniMax H3 Query Task** queries a task created during the last seven days.
@@ -39,6 +40,8 @@ Copy `local.example.json` to `local.json` and add your MiniMax API key:
 The content mode is inferred from connected inputs. Native ComfyUI `IMAGE`, `VIDEO`, and `AUDIO` inputs are converted to MiniMax data URIs. The complete JSON request must not exceed 64 MB.
 
 MiniMax H3 Max does not support reference images, reference videos, reference audios, `2K`, 4-second generation, H3-Context-IR, or 2K regeneration. Unsupported reference content is rejected before the API request is sent.
+
+MiniMax H3 Fast supports only `480P` and does not support H3-Context-IR or 2K regeneration.
 
 Polling is always enabled. AIGC watermarking is always disabled. These internal settings are not shown in the node UI.
 

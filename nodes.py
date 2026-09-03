@@ -21,9 +21,11 @@ NODE_PREFIX = "MiniMax H3"
 NODE_CATEGORY = "MiniMax H3"
 MODEL = "MiniMax-H3"
 MAX_MODEL = "MiniMax-H3-Max"
+FAST_MODEL = "MiniMax-H3-Fast"
 RATIOS = ["adaptive", "21:9", "16:9", "4:3", "1:1", "3:4", "9:16"]
 RESOLUTIONS = ["768P", "2K"]
 MAX_RESOLUTIONS = ["480P", "768P"]
+FAST_RESOLUTIONS = ["480P"]
 DURATIONS = [str(value) for value in range(4, 16)]
 MAX_DURATIONS = [str(value) for value in range(5, 16)]
 STATUSES = ["all", "queued", "running", "succeeded", "failed", "cancelled"]
@@ -231,6 +233,8 @@ class MiniMaxH3GenerateVideo:
             "ratio": _normalize_ratio(content, ratio),
             "aigc_watermark": False,
         }
+        if self.MODEL == FAST_MODEL:
+            payload["style"] = "style1"
         validate_request_size(payload)
         request_json = json.dumps(payload, ensure_ascii=False)
         with _client() as client:
@@ -246,6 +250,11 @@ class MiniMaxH3MaxGenerateVideo(MiniMaxH3GenerateVideo):
     MODEL = MAX_MODEL
     RESOLUTIONS = MAX_RESOLUTIONS
     DURATIONS = MAX_DURATIONS
+
+
+class MiniMaxH3FastGenerateVideo(MiniMaxH3GenerateVideo):
+    MODEL = FAST_MODEL
+    RESOLUTIONS = FAST_RESOLUTIONS
 
 
 class MiniMaxH3ContextIR:
@@ -488,6 +497,7 @@ NODE_CLASS_MAPPINGS = {
     f"{NODE_PREFIX} Content Builder": MiniMaxH3ContentBuilder,
     f"{NODE_PREFIX} Generate Video": MiniMaxH3GenerateVideo,
     f"{NODE_PREFIX} Max Generate Video": MiniMaxH3MaxGenerateVideo,
+    f"{NODE_PREFIX} Fast Generate Video": MiniMaxH3FastGenerateVideo,
     f"{NODE_PREFIX} Context IR": MiniMaxH3ContextIR,
     f"{NODE_PREFIX} Regenerate 2K": MiniMaxH3Regenerate2K,
     f"{NODE_PREFIX} Query Task": MiniMaxH3QueryTask,

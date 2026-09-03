@@ -147,6 +147,40 @@ def test_max_generation_cost_uses_480p_rate():
     )
 
 
+def test_fast_generate_node_builds_payload(monkeypatch):
+    fake = FakeClient()
+    monkeypatch.setattr(nodes, "_client", lambda: fake)
+    content = [
+        {"type": "text", "text": "hello"},
+        {"type": "image_url", "image_url": {"url": "mm_file://1"}, "role": "reference_image"},
+    ]
+
+    response = nodes.MiniMaxH3FastGenerateVideo().generate(content, "480P", 4, "adaptive")
+    request = json.loads(response["result"][4])
+
+    assert fake.payload["model"] == "MiniMax-H3-Fast"
+    assert fake.payload["resolution"] == "480P"
+    assert fake.payload["duration"] == 4
+    assert fake.payload["style"] == "style1"
+    assert request["style"] == "style1"
+    assert response["ui"]["minimax_h3_cost"] == ["本次费用：暂无已配置费率，请以 MiniMax API 账单为准"]
+
+
+def test_fast_generate_node_exposes_only_supported_resolution_and_duration():
+    required = nodes.MiniMaxH3FastGenerateVideo.INPUT_TYPES()["required"]
+    assert required["resolution"] == (["480P"], {"default": "480P"})
+    assert required["duration"] == ([str(value) for value in range(4, 16)], {"default": "5"})
+
+
+def test_fast_generate_node_rejects_unsupported_resolution_before_request(monkeypatch):
+    monkeypatch.setattr(nodes, "_client", lambda: pytest.fail("API client must not be created"))
+
+    with pytest.raises(ValueError, match="does not support resolution 768P"):
+        nodes.MiniMaxH3FastGenerateVideo().generate(
+            [{"type": "text", "text": "hello"}], "768P", 5, "16:9"
+        )
+
+
 def test_max_generate_node_exposes_only_supported_resolution_and_duration():
     required = nodes.MiniMaxH3MaxGenerateVideo.INPUT_TYPES()["required"]
     assert required["resolution"] == (["480P", "768P"], {"default": "768P"})
@@ -342,7 +376,11 @@ def test_preview_retries_three_times_and_removes_partial_files(monkeypatch, tmp_
 
 def test_duration_is_a_four_to_fifteen_second_list():
     expected = [str(value) for value in range(4, 16)]
-    for node_class in (nodes.MiniMaxH3GenerateVideo, nodes.MiniMaxH3ContextIR):
+    for node_class in (
+        nodes.MiniMaxH3GenerateVideo,
+        nodes.MiniMaxH3FastGenerateVideo,
+        nodes.MiniMaxH3ContextIR,
+    ):
         duration = node_class.INPUT_TYPES()["required"]["duration"]
         assert duration[0] == expected
         assert duration[1]["default"] == "5"
@@ -350,3 +388,7 @@ def test_duration_is_a_four_to_fifteen_second_list():
 
 def test_max_generate_node_is_registered():
     assert nodes.NODE_CLASS_MAPPINGS["MiniMax H3 Max Generate Video"] is nodes.MiniMaxH3MaxGenerateVideo
+
+
+def test_fast_generate_node_is_registered():
+    assert nodes.NODE_CLASS_MAPPINGS["MiniMax H3 Fast Generate Video"] is nodes.MiniMaxH3FastGenerateVideo

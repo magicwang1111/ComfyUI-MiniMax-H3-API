@@ -4,6 +4,7 @@ import { ComfyWidgets } from "../../../scripts/widgets.js";
 const GENERATION_NODE_NAMES = new Set([
     "MiniMax H3 Generate Video",
     "MiniMax H3 Max Generate Video",
+    "MiniMax H3 Fast Generate Video",
 ]);
 
 function getOrCreateCostWidget(node) {
