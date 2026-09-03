@@ -100,7 +100,8 @@ class FakeClient:
                 "status": "succeeded",
                 "task_type": "generation",
                 "content": {"url": "https://cdn/result.mp4"},
-                "resolution": "2K",
+                "model": self.payload["model"],
+                "resolution": self.payload["resolution"],
                 "usage": {"total_seconds": 5, "input_image_count": 0},
             }
         }
@@ -130,7 +131,20 @@ def test_max_generate_node_builds_payload(monkeypatch):
     assert fake.payload["model"] == "MiniMax-H3-Max"
     assert fake.payload["resolution"] == "768P"
     assert json.loads(response["result"][4])["model"] == "MiniMax-H3-Max"
-    assert response["ui"]["minimax_h3_cost"] == ["本次费用：暂无已配置费率，请以 MiniMax API 账单为准"]
+    assert response["ui"]["minimax_h3_cost"] == ["本次费用：¥2.50（约 357.14 积分）"]
+
+
+def test_max_generation_cost_uses_480p_rate():
+    payload = {
+        "task": {
+            "model": "MiniMax-H3-Max",
+            "resolution": "480P",
+            "usage": {"total_seconds": 5, "input_image_count": 0},
+        }
+    }
+    assert nodes._generation_cost_summary(payload, "MiniMax-H3-Max", "480P") == (
+        "本次费用：¥1.65（约 235.71 积分）"
+    )
 
 
 def test_max_generate_node_exposes_only_supported_resolution_and_duration():
