@@ -22,8 +22,8 @@ Copy `local.example.json` to `local.json` and add your MiniMax API key:
 
 - **MiniMax H3 Content Builder** builds and validates the multimodal `content` array.
 - **MiniMax H3 Generate Video** creates a video task and automatically polls until completion.
-- **MiniMax H3 Max Generate Video** uses the high-speed Max model for text-to-video and first/last-frame image-to-video at `480P` or `768P` for 5–15 seconds.
-- **MiniMax H3 Fast Generate Video** uses the versatile Fast model at `480P` for 4–15 seconds. It supports text-to-video, first/last-frame image-to-video, and multimodal reference generation; the required `style1` subtype is applied automatically.
+- **MiniMax H3 Max Generate Video** is the fastest model for text-to-video and first/last-frame image-to-video at `480P` or `768P` for 5–15 seconds. Generation costs ¥0.33/second at 480P and ¥0.50/second at 768P.
+- **MiniMax H3 Fast Generate Video** focuses on generation quality at `480P` for 4–15 seconds. It supports text-to-video, first/last-frame image-to-video, and multimodal reference generation; the required `style1` subtype is applied automatically. Generation costs ¥0.30/second.
 - **MiniMax H3 Context IR** creates an asynchronous prompt-enhancement task and returns reusable enhanced content.
 - **MiniMax H3 Regenerate 2K** reuses an exact 768P generation request and adds the source video.
 - **MiniMax H3 Query Task** queries a task created during the last seven days.

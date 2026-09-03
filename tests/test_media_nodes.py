@@ -163,7 +163,7 @@ def test_fast_generate_node_builds_payload(monkeypatch):
     assert fake.payload["duration"] == 4
     assert fake.payload["style"] == "style1"
     assert request["style"] == "style1"
-    assert response["ui"]["minimax_h3_cost"] == ["本次费用：暂无已配置费率，请以 MiniMax API 账单为准"]
+    assert response["ui"]["minimax_h3_cost"] == ["本次费用：¥1.50（约 214.29 积分）"]
 
 
 def test_fast_generate_node_exposes_only_supported_resolution_and_duration():

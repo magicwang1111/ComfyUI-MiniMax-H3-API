@@ -34,6 +34,7 @@ DEFAULT_VIDEO_FILENAME_PREFIX = "video/MiniMax_%year%%month%%day%_%hour%%minute%
 GENERATION_RATES_CNY_PER_SECOND = {
     MODEL: {"768P": 0.50, "2K": 0.80},
     MAX_MODEL: {"480P": 0.33, "768P": 0.50},
+    FAST_MODEL: {"480P": 0.30},
 }
 EXTRA_IMAGE_RATE_CNY = 0.20
 CREDITS_PER_CNY = 1000 / 7
