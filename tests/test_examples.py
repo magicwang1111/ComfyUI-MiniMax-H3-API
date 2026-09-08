@@ -7,7 +7,7 @@ EXAMPLES = Path(__file__).resolve().parents[1] / "examples"
 
 def test_all_example_workflows_are_structurally_valid():
     paths = sorted(EXAMPLES.glob("*.json"))
-    assert len(paths) == 7
+    assert len(paths) == 8
     for path in paths:
         workflow = json.loads(path.read_text(encoding="utf-8"))
         assert workflow["version"] == 0.4
@@ -28,4 +28,3 @@ def test_examples_do_not_contain_api_keys():
         text = path.read_text(encoding="utf-8").lower()
         assert "api_key" not in text
         assert "authorization" not in text
-

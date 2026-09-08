@@ -21,6 +21,7 @@ NODE_PREFIX = "MiniMax H3"
 NODE_CATEGORY = "MiniMax H3"
 MODEL = "MiniMax-H3"
 MAX_MODEL = "MiniMax-H3-Max"
+MAX_TURBO_MODEL = "MiniMax-H3-Max-Turbo"
 FAST_MODEL = "MiniMax-H3-Fast"
 RATIOS = ["adaptive", "21:9", "16:9", "4:3", "1:1", "3:4", "9:16"]
 RESOLUTIONS = ["768P", "2K"]
@@ -28,12 +29,14 @@ MAX_RESOLUTIONS = ["480P", "768P"]
 FAST_RESOLUTIONS = ["480P"]
 DURATIONS = [str(value) for value in range(4, 16)]
 MAX_DURATIONS = [str(value) for value in range(5, 16)]
+PROMPT_EXPANSION_MODES = ["disabled", "balanced", "quality"]
 STATUSES = ["all", "queued", "running", "succeeded", "failed", "cancelled"]
 TASK_TYPES = ["all", "generation", "h3_context_ir", "regeneration"]
 DEFAULT_VIDEO_FILENAME_PREFIX = "video/MiniMax_%year%%month%%day%_%hour%%minute%%second%"
 GENERATION_RATES_CNY_PER_SECOND = {
     MODEL: {"768P": 0.50, "2K": 0.80},
     MAX_MODEL: {"480P": 0.33, "768P": 0.50},
+    MAX_TURBO_MODEL: {"480P": 0.17, "768P": 0.26},
     FAST_MODEL: {"480P": 0.30},
 }
 EXTRA_IMAGE_RATE_CNY = 0.20
@@ -99,11 +102,38 @@ def _create_and_wait(create_method, payload):
     return video_url, task_id, status, task_json
 
 
-def _generation_cost_summary(payload, fallback_model, fallback_resolution):
+def _generation_cost_summary(payload, fallback_model, fallback_resolution, base_url="https://api.minimax.cn"):
     task = payload.get("task") or {}
     usage = task.get("usage") or {}
     model = str(task.get("model") or fallback_model)
     resolution = str(task.get("resolution") or fallback_resolution)
+    if model in (MAX_MODEL, MAX_TURBO_MODEL):
+        overseas = urllib.parse.urlparse(base_url).hostname == "api.minimax.io"
+        output_rates = (
+            {MAX_MODEL: {"480P": 0.05, "768P": 0.08}, MAX_TURBO_MODEL: {"480P": 0.025, "768P": 0.04}}
+            if overseas else GENERATION_RATES_CNY_PER_SECOND
+        )
+        rate = output_rates[model].get(resolution)
+        output_seconds = usage.get("output_seconds")
+        input_seconds = usage.get("input_seconds")
+        total_seconds = usage.get("total_seconds")
+        if model == MAX_TURBO_MODEL and output_seconds is None:
+            output_seconds = total_seconds
+        if output_seconds is None and total_seconds is not None and input_seconds is not None:
+            output_seconds = total_seconds - input_seconds
+        if input_seconds is None and total_seconds is not None and output_seconds is not None:
+            input_seconds = total_seconds - output_seconds
+        if rate is None or output_seconds is None or (model == MAX_MODEL and (
+            input_seconds is None or usage.get("input_image_count") is None
+        )):
+            return "本次费用：API 用量不完整，无法准确估算，请以 MiniMax API 账单为准"
+        cost = float(output_seconds) * rate
+        if model == MAX_MODEL:
+            video_rates = {"480P": 0.0553, "768P": 0.143} if overseas else {"480P": 0.37, "768P": 0.97}
+            cost += float(input_seconds) * video_rates[resolution]
+            cost += max(int(usage["input_image_count"]) - 2, 0) * (0.074 if overseas else 0.50)
+        currency = "USD $" if overseas else "CNY ¥"
+        return f"本次费用（标准价估算）：{currency}{cost:.3f}（以 API 账单为准）"
     rate = GENERATION_RATES_CNY_PER_SECOND.get(model, {}).get(resolution)
     total_seconds = usage.get("total_seconds")
     if total_seconds is None:
@@ -216,16 +246,14 @@ class MiniMaxH3GenerateVideo:
     CATEGORY = NODE_CATEGORY
 
     def generate(self, content, resolution, duration, ratio):
+        return self._generate(self._build_payload(content, resolution, duration, ratio))
+
+    def _build_payload(self, content, resolution, duration, ratio):
         duration = int(duration)
         if resolution not in self.RESOLUTIONS:
             raise ValueError(f"{self.MODEL} does not support resolution {resolution}.")
         if str(duration) not in self.DURATIONS:
             raise ValueError(f"{self.MODEL} does not support duration {duration} seconds.")
-        if self.MODEL == MAX_MODEL and _content_kind(content) == "reference":
-            raise ValueError(
-                "MiniMax-H3-Max only supports text-to-video and first/last-frame image-to-video; "
-                "reference images, videos, and audios require MiniMax-H3."
-            )
         payload = {
             "model": self.MODEL,
             "content": content,
@@ -236,13 +264,17 @@ class MiniMaxH3GenerateVideo:
         }
         if self.MODEL == FAST_MODEL:
             payload["style"] = "style1"
+        return payload
+
+    def _generate(self, payload):
         validate_request_size(payload)
         request_json = json.dumps(payload, ensure_ascii=False)
         with _client() as client:
             task_id, final_payload = _submit_and_wait(client.create_video, payload)
+            base_url = client.config.base_url
         video_url, _, status, _, task_json = _task_fields(final_payload)
         return {
-            "ui": {"minimax_h3_cost": [_generation_cost_summary(final_payload, self.MODEL, resolution)]},
+            "ui": {"minimax_h3_cost": [_generation_cost_summary(final_payload, self.MODEL, payload["resolution"], base_url)]},
             "result": (video_url, task_id, status, task_json, request_json),
         }
 
@@ -251,6 +283,67 @@ class MiniMaxH3MaxGenerateVideo(MiniMaxH3GenerateVideo):
     MODEL = MAX_MODEL
     RESOLUTIONS = MAX_RESOLUTIONS
     DURATIONS = MAX_DURATIONS
+
+    @classmethod
+    def INPUT_TYPES(cls):
+        inputs = super().INPUT_TYPES()
+        inputs["optional"] = {
+            "prompt_expansion_mode": (PROMPT_EXPANSION_MODES, {"default": "balanced"}),
+            "seed": ("INT", {"default": 0, "min": 0, "max": 4294967295, "control_after_generate": False,
+                             "tooltip": "0 omits seed (server random); 1–4294967295 sends a fixed seed."}),
+        }
+        return inputs
+
+    def generate(self, content, resolution, duration, ratio, prompt_expansion_mode="balanced", seed=0):
+        if str(duration) not in self.DURATIONS:
+            raise ValueError(f"{self.MODEL} does not support duration {duration} seconds.")
+        if prompt_expansion_mode not in PROMPT_EXPANSION_MODES:
+            raise ValueError("Unsupported prompt_expansion_mode.")
+        if type(seed) is not int or not 0 <= seed <= 4294967295:
+            raise ValueError("seed must be an integer between 0 and 4294967295.")
+        texts = [item for item in content if item.get("type") == "text"]
+        if len(texts) != 1 or not isinstance(texts[0].get("text"), str) or not texts[0]["text"].strip():
+            raise ValueError("content requires exactly one non-empty text item.")
+        roles = []
+        for item in content:
+            if item.get("type") == "text":
+                continue
+            role = item.get("role")
+            expected_type = {
+                "first_frame": "image_url", "last_frame": "image_url",
+                "reference_image": "image_url", "reference_video": "video_url", "reference_audio": "audio_url",
+            }.get(role)
+            if expected_type is None or item.get("type") != expected_type:
+                raise ValueError("Unsupported media type or role; use Content Builder with explicit roles.")
+            roles.append(role)
+        frames = "first_frame" in roles or "last_frame" in roles
+        references = any(role.startswith("reference_") for role in roles)
+        if frames and references:
+            raise ValueError("First/last frames cannot be mixed with reference media.")
+        if "last_frame" in roles and "first_frame" not in roles:
+            raise ValueError("last_frame requires first_frame.")
+        for role, limit in (("first_frame", 1), ("last_frame", 1), ("reference_image", 9),
+                            ("reference_video", 3), ("reference_audio", 3)):
+            if roles.count(role) > limit:
+                raise ValueError(f"At most {limit} {role} items are supported.")
+        if references:
+            if self.MODEL == MAX_TURBO_MODEL:
+                raise ValueError("MiniMax-H3-Max-Turbo does not support reference images, videos, or audios; use MiniMax-H3-Max.")
+            if len(roles) > 12:
+                raise ValueError("At most 12 reference media items are supported.")
+            if not any(role in roles for role in ("reference_image", "reference_video")):
+                raise ValueError("Reference audio cannot be used alone.")
+        if ratio not in RATIOS:
+            raise ValueError("Unsupported ratio.")
+        payload = self._build_payload(content, resolution, duration, ratio)
+        payload["extra"] = {"prompt_expansion_mode": prompt_expansion_mode}
+        if seed:
+            payload["seed"] = seed
+        return self._generate(payload)
+
+
+class MiniMaxH3MaxTurboGenerateVideo(MiniMaxH3MaxGenerateVideo):
+    MODEL = MAX_TURBO_MODEL
 
 
 class MiniMaxH3FastGenerateVideo(MiniMaxH3GenerateVideo):
@@ -498,6 +591,7 @@ NODE_CLASS_MAPPINGS = {
     f"{NODE_PREFIX} Content Builder": MiniMaxH3ContentBuilder,
     f"{NODE_PREFIX} Generate Video": MiniMaxH3GenerateVideo,
     f"{NODE_PREFIX} Max Generate Video": MiniMaxH3MaxGenerateVideo,
+    f"{NODE_PREFIX} Max Turbo Generate Video": MiniMaxH3MaxTurboGenerateVideo,
     f"{NODE_PREFIX} Fast Generate Video": MiniMaxH3FastGenerateVideo,
     f"{NODE_PREFIX} Context IR": MiniMaxH3ContextIR,
     f"{NODE_PREFIX} Regenerate 2K": MiniMaxH3Regenerate2K,

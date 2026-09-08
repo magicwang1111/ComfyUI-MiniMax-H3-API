@@ -8,7 +8,7 @@ import requests
 
 ROOT_DIR = Path(__file__).resolve().parent
 CONFIG_PATH = ROOT_DIR / "local.json"
-DEFAULT_BASE_URL = "https://api.minimaxi.com"
+DEFAULT_BASE_URL = "https://api.minimax.cn"
 TRANSIENT_GET_STATUSES = {429, 500, 502, 503, 504}
 TERMINAL_STATUSES = {"succeeded", "failed", "cancelled"}
 

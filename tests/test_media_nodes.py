@@ -5,6 +5,7 @@ import pytest
 
 import minimax_test_media as media
 import minimax_test_nodes as nodes
+from minimax_test_client import MiniMaxConfig
 
 
 class FakeImageTensor:
@@ -83,6 +84,7 @@ def test_numbered_reference_images_keep_their_order():
 
 
 class FakeClient:
+    config = MiniMaxConfig(api_key="test")
     def __enter__(self):
         return self
 
@@ -102,7 +104,7 @@ class FakeClient:
                 "content": {"url": "https://cdn/result.mp4"},
                 "model": self.payload["model"],
                 "resolution": self.payload["resolution"],
-                "usage": {"total_seconds": 5, "input_image_count": 0},
+                "usage": {"total_seconds": 5, "input_seconds": 0, "output_seconds": 5, "input_image_count": 0},
             }
         }
 
@@ -131,7 +133,7 @@ def test_max_generate_node_builds_payload(monkeypatch):
     assert fake.payload["model"] == "MiniMax-H3-Max"
     assert fake.payload["resolution"] == "768P"
     assert json.loads(response["result"][4])["model"] == "MiniMax-H3-Max"
-    assert response["ui"]["minimax_h3_cost"] == ["本次费用：¥2.50（约 357.14 积分）"]
+    assert response["ui"]["minimax_h3_cost"] == ["本次费用（标准价估算）：CNY ¥2.500（以 API 账单为准）"]
 
 
 def test_max_generation_cost_uses_480p_rate():
@@ -139,11 +141,11 @@ def test_max_generation_cost_uses_480p_rate():
         "task": {
             "model": "MiniMax-H3-Max",
             "resolution": "480P",
-            "usage": {"total_seconds": 5, "input_image_count": 0},
+            "usage": {"total_seconds": 5, "input_seconds": 0, "input_image_count": 0},
         }
     }
     assert nodes._generation_cost_summary(payload, "MiniMax-H3-Max", "480P") == (
-        "本次费用：¥1.65（约 235.71 积分）"
+        "本次费用（标准价估算）：CNY ¥1.650（以 API 账单为准）"
     )
 
 
@@ -205,7 +207,7 @@ def test_max_generate_node_rejects_unsupported_settings_before_request(
         )
 
 
-def test_max_generate_node_rejects_reference_content_before_request(monkeypatch):
+def test_turbo_generate_node_rejects_reference_content_before_request(monkeypatch):
     monkeypatch.setattr(nodes, "_client", lambda: pytest.fail("API client must not be created"))
     content = [
         {"type": "text", "text": "hello"},
@@ -213,7 +215,7 @@ def test_max_generate_node_rejects_reference_content_before_request(monkeypatch)
     ]
 
     with pytest.raises(ValueError, match="reference images"):
-        nodes.MiniMaxH3MaxGenerateVideo().generate(content, "768P", 5, "adaptive")
+        nodes.MiniMaxH3MaxTurboGenerateVideo().generate(content, "768P", 5, "adaptive")
 
 
 def test_generation_cost_includes_reference_video_and_extra_images():
